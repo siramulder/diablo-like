@@ -1,0 +1,11 @@
+{
+  "name": "dark-fantasy-rpg-browser-tests",
+  "private": true,
+  "description": "Automated browser checks BT-57 to BT-66 (GDD section 23.6) using Playwright with installed Chrome",
+  "scripts": {
+    "test": "node bt-tests.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1"
+  }
+}

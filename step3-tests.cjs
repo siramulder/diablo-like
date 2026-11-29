@@ -7,12 +7,12 @@ function test(id,name,run) {
   catch(error) { results.push({id,name,status:'Fail',evidence:error.message}); }
 }
 function near(a,b) { assert(Math.abs(a-b)<1e-8,a+' differs from '+b); }
-function arrive(sim) {
+function arrive(sim,start=0) {
   for(let i=1;i<=1200;i++) {
-    sim.frame(i*1000/60);
+    sim.frame(start+i*1000/60);
     const p=sim.state().player;
     assert(p.x>=14 && p.x<=1986 && p.y>=14 && p.y<=1986);
-    if(sim.state().destination===null) return;
+    if(sim.state().destination===null) return start+i*1000/60;
   }
   assert.fail('Arrival timeout');
 }
@@ -49,14 +49,20 @@ test('AT-27','Scaled pointer to world and marker',()=>{
 test('AT-28','World boundaries',()=>{
   // World corners are outside the fixed view. Call the same setter used by
   // pointerdown directly to test boundaries, without adding a test UI to the game.
-  for(const [x,y,tx,ty] of [[-100,-100,14,14],[2100,-100,1986,14],[-100,2100,14,1986],[2100,2100,1986,1986]]) {
+  // Step 4.2: walls block the straight diagonals, so each corner first uses an
+  // open hub in the northern corridor or southern gap (GDD section 23.4).
+  for(const [hx,hy,x,y,tx,ty] of [[1000,150,-100,-100,14,14],[1000,150,2100,-100,1986,14],
+      [1000,1700,-100,2100,14,1986],[1000,1700,2100,2100,1986,1986]]) {
     const sim=simulate(); sim.frame(0);
+    sim.evaluate('(setDestination({x:'+hx+',y:'+hy+'}),true)');
+    const time=arrive(sim);
+    assert.deepEqual([sim.state().player.x,sim.state().player.y],[hx,hy]);
     sim.evaluate('(setDestination({x:'+x+',y:'+y+'}),true)');
-    assert.deepEqual(sim.state().destination,{x:tx,y:ty}); arrive(sim);
+    assert.deepEqual(sim.state().destination,{x:tx,y:ty}); arrive(sim,time);
     assert.deepEqual([sim.state().player.x,sim.state().player.y],[tx,ty]);
     assert.equal(sim.state().player.currentSpeed,0);
   }
-  return 'Four corners clamp to 14/1986; every intermediate frame stays inside world';
+  return 'Four corners reached via open hubs clamp to 14/1986; every intermediate frame stays inside world';
 });
 test('AT-29','Dungeon grid and draw order',()=>{
   const sim=simulate(); sim.click(800,270); const calls=sim.frame(0);

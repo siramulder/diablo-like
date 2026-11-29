@@ -183,16 +183,17 @@ test('AT-07','JavaScript syntax','Node --check', () => {
   if (result.error) throw result.error;
   assert.equal(result.status,0,result.stderr); return 'node --check game.js: exit 0';
 });
-test('AT-08','Step 4.1 scope','Static screening plus limited runtime environment', () => {
+test('AT-08','Step 4.2 scope','Static screening plus limited runtime environment', () => {
   const js = read('game.js').replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g,'');
-  assert(!/\b(collision\w*|combat|enem\w*|inventory|loot|pathfinding|worldMap|import|require|fetch|XMLHttpRequest|WebSocket|setInterval|setTimeout)\b/i.test(js),'Out-of-scope identifier or API found');
+  // Step 4.2 adds obstacle collision; combat, enemies, inventory, loot and pathfinding stay out of scope.
+  assert(!/\b(combat|enem\w*|inventory|loot|pathfinding|worldMap|import|require|fetch|XMLHttpRequest|WebSocket|setInterval|setTimeout)\b/i.test(js),'Out-of-scope identifier or API found');
   assert(!/https?:|@import/i.test(read('style.css')),'External CSS reference found');
   const entries = fs.readdirSync(root); assert(!entries.includes('node_modules')); assert(!entries.includes('package.json'));
   assert.equal((cleanHtml().match(/<script\b/gi)||[]).length,1);
   const sim = simulate();
   assert.deepEqual(Object.keys(sim.listeners).sort(),['contextmenu','pointerdown']);
   assert.deepEqual(Object.keys(sim.documentListeners),[]);
-  return 'Only canvas pointerdown/contextmenu handlers; no keyboard, combat markers or external libraries';
+  return 'Only canvas pointerdown/contextmenu handlers; collision allowed; no keyboard, combat, enemy, inventory, loot, pathfinding markers or external libraries';
 }, 'Heuristic source screening; not a proof against arbitrarily disguised code. Reviewed current small source as well.');
 test('AT-09','Responsive configuration','Static CSS and HTML; simulated initialization', () => {
   const rules = cssRules(), r = rules.canvas; assert(r,'Missing canvas rule');

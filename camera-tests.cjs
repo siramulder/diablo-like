@@ -54,17 +54,23 @@ test('AT-34','Exponential smoothing and stationary settling',()=>{
   return 'Stationary-target response matches exp(-8t) within 1e-8 at all FPS; exact settled position stays still';
 });
 test('AT-35','Travel to four world corners and camera bounds',()=>{
-  for(const [x,y,cx,cy] of [[14,14,0,0],[1986,14,1040,0],[14,1986,0,1460],[1986,1986,1040,1460]]) {
-    const sim=simulate(); sim.frame(0);
+  // Step 4.2: straight diagonals hit walls, so travel through an open hub first (GDD 23.4).
+  let frames=0;
+  for(const [hx,hy,x,y,cx,cy] of [[1000,150,14,14,0,0],[1000,150,1986,14,1040,0],
+      [1000,1700,14,1986,0,1460],[1000,1700,1986,1986,1040,1460]]) {
+    const sim=simulate(); sim.frame(0); let frame=1;
+    sim.evaluate('(setDestination({x:'+hx+',y:'+hy+'}),true)');
+    for(;frame<=1200 && sim.state().destination;frame++) { sim.frame(frame*1000/60); bounds(sim); }
+    assert.deepEqual([sim.state().player.x,sim.state().player.y],[hx,hy]);
     sim.evaluate('(setDestination({x:'+x+',y:'+y+'}),true)');
-    for(let frame=1;frame<=720;frame++) {
-      sim.frame(frame*1000/60); bounds(sim);
-    }
+    for(;frame<=2400 && sim.state().destination;frame++) { sim.frame(frame*1000/60); bounds(sim); }
+    for(let settle=0;settle<720;settle++,frame++) { sim.frame(frame*1000/60); bounds(sim); }
+    frames+=frame-1;
     assert.deepEqual(camera(sim),{x:cx,y:cy});
     assert.deepEqual([sim.state().player.x,sim.state().player.y],[x,y]);
     assert.equal(sim.state().destination,null);
   }
-  return '2880 frames checked: camera stays inside x0–1040/y0–1460, world remains covered, player inside radius bounds';
+  return frames+' frames checked via open hubs: camera stays inside x0–1040/y0–1460, world remains covered, player inside radius bounds';
 });
 test('AT-36','Equal-time moving camera at 30/60/120/144 FPS',()=>{
   function sample(fps,point) {
@@ -79,7 +85,8 @@ test('AT-36','Equal-time moving camera at 30/60/120/144 FPS',()=>{
     });
   }
   let maximum=0;
-  for(const point of [{x:930,y:1000},{x:1400,y:1200},{x:1986,y:1986},{x:14,y:14}]) {
+  // Step 4.2: edge trips use open straight paths; {1986,1200} reaches the x edge, {1000,14} the y edge.
+  for(const point of [{x:930,y:1000},{x:1400,y:1200},{x:1986,y:1200},{x:1000,y:14}]) {
     const reference=sample(144,point);
     for(const fps of [30,60,120]) {
       sample(fps,point).forEach((row,i)=>row.forEach((v,j)=>{
@@ -165,9 +172,12 @@ test('AT-39','Input, close retarget, frame cap and turning with real camera',()=
 });
 test('AT-40','Explore to both world edges through normal clicks',()=>{
   const sim=simulate(); sim.frame(0); let time=0;
-  for(const [sx,sy,x,y,cx,cy] of [[959,539,1986,1986,1040,1460],[0,0,14,14,0,0]]) {
-    for(let click=0;click<8;click++) {
-      sim.click(sx,sy);
+  // Step 4.2: normal clicks route through the open southern gap and northern corridor (GDD 23.4).
+  for(const [waypoints,x,y,cx,cy] of [[[[1000,1700],[1986,1986]],1986,1986,1040,1460],
+      [[[1000,1700],[1000,150],[14,14]],14,14,0,0]]) {
+    for(const [wx,wy] of waypoints) for(let click=0;click<8;click++) {
+      const c=camera(sim);
+      sim.click(Math.max(0,Math.min(959,wx-c.x)),Math.max(0,Math.min(539,wy-c.y)));
       for(let frame=0;frame<180;frame++) {
         time+=1000/60; sim.frame(time); bounds(sim);
       }
@@ -177,7 +187,7 @@ test('AT-40','Explore to both world edges through normal clicks',()=>{
     near(camera(sim).x,cx); near(camera(sim).y,cy);
   }
   assert.equal(sim.pendingFrames(),1);
-  return 'Repeated left clicks traverse from center to bottom-right then top-left; both player and camera stop at proper world limits';
+  return 'Repeated left clicks traverse from center to bottom-right then top-left through open gaps; both player and camera stop at proper world limits';
 });
 results.push({id:'CAM-BR',name:'Real browser follow, visual jitter, pointer accuracy and console',status:'Not Run',evidence:'Node simulation only; manual browser checks pending'});
 console.log(JSON.stringify({results},null,2));

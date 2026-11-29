@@ -11,6 +11,8 @@ const BACKGROUND_COLOR = "#1b1820";
 const ACCELERATION = 1100; // พิกเซลต่อวินาทีกำลังสอง ใช้ทั้งเร่งและเบรกปกติ
 const TURN_RATE = 1200 * Math.PI / 180; // เรเดียนต่อวินาที
 const MAX_DELTA_TIME = 0.1;
+// ระยะเผื่อเดียวกันสำหรับเช็กซ้อนและเช็กว่าเริ่มแตะผิวอยู่แล้ว ระยะ 14 พอดีถือว่าแตะ ไม่ใช่ชน
+const COLLISION_EPSILON = 1e-9;
 
 // ตำแหน่งและขนาดรูปกำแพงกับเสา ใช้พิกัดโลก
 const obstacles = [
@@ -101,11 +103,110 @@ function handlePointerDown(event) {
 function setDestination(point) {
   // ข้อมูลผิดรูปต้องไม่เขียนทับจุดหมายและเส้นทางที่กำลังเดิน
   if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
-  destination = {
+  const target = {
     x: clamp(point.x, player.radius, WORLD_WIDTH - player.radius),
     y: clamp(point.y, player.radius, WORLD_HEIGHT - player.radius)
   };
+  // คลิกในรูปกำแพงหรือเสา (รวมเส้นขอบ) ไม่รับ จุดหมาย การเดิน และการหันตัวคงเดิม
+  if (isPointInsideObstacle(target)) return;
+  destination = target;
   planMovement();
+}
+
+// ---------- ระบบชน: นักรบเป็นวงกลม สิ่งกีดขวางเป็นสี่เหลี่ยม ----------
+
+// จุดอยู่ในรูปใดรูปหนึ่งหรือไม่ นับจุดบนเส้นขอบว่าอยู่ในรูปด้วย
+function isPointInsideObstacle(point) {
+  return obstacles.some(rect =>
+    point.x >= rect.x && point.x <= rect.x + rect.width &&
+    point.y >= rect.y && point.y <= rect.y + rect.height);
+}
+
+// ระยะจากจุดถึงจุดที่ใกล้ที่สุดของสี่เหลี่ยม พร้อมจุดนั้น
+function distanceToRect(x, y, rect) {
+  const nearX = clamp(x, rect.x, rect.x + rect.width);
+  const nearY = clamp(y, rect.y, rect.y + rect.height);
+  return { distance: Math.hypot(x - nearX, y - nearY), nearX, nearY };
+}
+
+// วงกลมซ้อนสี่เหลี่ยมเมื่อระยะน้อยกว่ารัศมีเกินค่าเผื่อ ระยะเท่ารัศมีพอดีคือแตะ
+function circleOverlapsRect(x, y, radius, rect) {
+  return distanceToRect(x, y, rect).distance < radius - COLLISION_EPSILON;
+}
+
+// ระยะแรกที่เส้นเดินเข้าไปในกล่อง (ทดสอบทีละแกน) ใช้ช่วงเปิด เส้นที่เลียบขอบพอดีจึงไม่นับ
+function rayEnterBox(startX, startY, unitX, unitY, left, top, right, bottom) {
+  let enter = -Infinity;
+  let exit = Infinity;
+  for (const [start, unit, low, high] of [[startX, unitX, left, right], [startY, unitY, top, bottom]]) {
+    if (unit === 0) {
+      if (start <= low || start >= high) return Infinity;
+    } else {
+      const first = (low - start) / unit;
+      const second = (high - start) / unit;
+      enter = Math.max(enter, Math.min(first, second));
+      exit = Math.min(exit, Math.max(first, second));
+    }
+  }
+  if (enter >= exit || exit <= 0) return Infinity;
+  return Math.max(enter, 0);
+}
+
+// ระยะแรกที่เส้นเดินเข้าไปในวงกลมที่มุม (สมการกำลังสอง) เส้นที่สัมผัสวงกลมพอดีไม่นับ
+function rayEnterCircle(startX, startY, unitX, unitY, centerX, centerY, radius) {
+  const offsetX = startX - centerX;
+  const offsetY = startY - centerY;
+  const half = offsetX * unitX + offsetY * unitY;
+  const discriminant = half * half - (offsetX * offsetX + offsetY * offsetY - radius * radius);
+  if (discriminant <= 0) return Infinity;
+  const root = Math.sqrt(discriminant);
+  if (-half + root <= 0) return Infinity;
+  return Math.max(-half - root, 0);
+}
+
+// ระยะแรกที่ศูนย์กลางเดินเข้าไปในสี่เหลี่ยมที่ขยายด้วยรัศมีแบบมุมมน
+// รูปขยาย = กล่องขยายแกน x + กล่องขยายแกน y + วงกลมที่มุมทั้งสี่ ไม่ใช่กล่องเหลี่ยมใหญ่
+function rayEnterRoundedRect(startX, startY, unitX, unitY, rect, radius) {
+  const left = rect.x;
+  const top = rect.y;
+  const right = rect.x + rect.width;
+  const bottom = rect.y + rect.height;
+  let first = Math.min(
+    rayEnterBox(startX, startY, unitX, unitY, left - radius, top, right + radius, bottom),
+    rayEnterBox(startX, startY, unitX, unitY, left, top - radius, right, bottom + radius)
+  );
+  for (const [cornerX, cornerY] of [[left, top], [right, top], [left, bottom], [right, bottom]]) {
+    first = Math.min(first, rayEnterCircle(startX, startY, unitX, unitY, cornerX, cornerY, radius));
+  }
+  return first;
+}
+
+// ระยะที่เดินได้บนเส้นตรงก่อนวงกลมนักรบแตะผิวแรก คืน maxDistance ถ้าไม่ชน และคืน 0 ถ้าแตะผิวอยู่แล้วและพุ่งเข้าผิว
+function findFirstHitDistance(startX, startY, unitX, unitY, maxDistance) {
+  const radius = player.radius;
+  let hitDistance = maxDistance;
+  for (const rect of obstacles) {
+    const contact = distanceToRect(startX, startY, rect);
+    if (contact.distance <= radius + COLLISION_EPSILON) {
+      // เริ่มแตะผิวอยู่แล้ว: ถ้าทิศพุ่งเข้าผิวให้ไม่ขยับ ถ้าถอยออกหรือขนานไม่นับชิ้นนี้
+      if (contact.distance === 0) return 0;
+      const normalX = (startX - contact.nearX) / contact.distance;
+      const normalY = (startY - contact.nearY) / contact.distance;
+      if (unitX * normalX + unitY * normalY < 0) return 0;
+      continue;
+    }
+    // นับว่าชนเฉพาะเส้นที่ลึกเข้าไปเกินค่าเผื่อก่อนถึงจุดหมาย แล้วหยุดที่ผิวพอดี (ระยะเท่ารัศมี)
+    if (rayEnterRoundedRect(startX, startY, unitX, unitY, rect, radius - COLLISION_EPSILON) >= maxDistance) continue;
+    hitDistance = Math.min(hitDistance, rayEnterRoundedRect(startX, startY, unitX, unitY, rect, radius));
+  }
+  return hitDistance;
+}
+
+// หยุดนิ่งและยกเลิกจุดหมาย ใช้ทั้งตอนถึงจุดหมาย ตอนชน และตอนคลิกตำแหน่งเดิม
+function stopMovement() {
+  player.currentSpeed = 0;
+  destination = null;
+  trip = null;
 }
 
 canvas.addEventListener("pointerdown", handlePointerDown);
@@ -119,9 +220,7 @@ function planMovement() {
   const dy = destination.y - player.y;
   const distance = Math.hypot(dx, dy);
   if (distance === 0) {
-    destination = null;
-    trip = null;
-    player.currentSpeed = 0;
+    stopMovement();
     return;
   }
 
@@ -140,11 +239,20 @@ function planMovement() {
   const cruiseDistance = Math.max(0, distance - accelDistance - brakeDistance);
   const brakeStart = accelTime + cruiseDistance / peakSpeed;
 
+  // หันตามทิศที่คลิกเสมอ แม้แตะผนังอยู่แล้วและเดินต่อไม่ได้
   player.facingAngle = Math.atan2(dy, dx);
+  const unitX = dx / distance;
+  const unitY = dy / distance;
+  // หาจุดชนแรกตอนวางแผน จุดหยุดจึงเท่ากันทุก FPS
+  const hitDistance = findFirstHitDistance(player.x, player.y, unitX, unitY, distance);
+  if (hitDistance === 0) {
+    stopMovement();
+    return;
+  }
   trip = {
-    startX: player.x, startY: player.y, unitX: dx / distance, unitY: dy / distance,
+    startX: player.x, startY: player.y, unitX, unitY,
     distance, startSpeed, peakSpeed, accelTime, accelDistance, brakeRate, brakeStart,
-    endTime: brakeStart + peakSpeed / brakeRate, elapsed: 0
+    endTime: brakeStart + peakSpeed / brakeRate, hitDistance, elapsed: 0
   };
 }
 
@@ -152,28 +260,39 @@ function updateMovement(deltaTime) {
   if (trip === null) return;
   trip.elapsed += deltaTime;
   const t = trip.elapsed;
-  if (t >= trip.endTime - 1e-12) {
-    player.x = destination.x;
-    player.y = destination.y;
-    player.currentSpeed = 0;
-    destination = null;
-    trip = null;
-    return;
-  }
+  const finished = t >= trip.endTime - 1e-12;
 
   // ใช้เวลารวมตั้งแต่คลิก จึงข้ามจากช่วงเร่งไปช่วงเบรกกลางเฟรมได้
-  let travelled;
-  if (t < trip.accelTime) {
-    player.currentSpeed = trip.startSpeed + ACCELERATION * t;
-    travelled = (trip.startSpeed + player.currentSpeed) * t / 2;
-  } else if (t < trip.brakeStart) {
-    player.currentSpeed = trip.peakSpeed;
-    travelled = trip.accelDistance + trip.peakSpeed * (t - trip.accelTime);
-  } else {
-    const timeLeft = trip.endTime - t;
-    player.currentSpeed = trip.brakeRate * timeLeft;
-    travelled = trip.distance - player.currentSpeed * timeLeft / 2;
+  let travelled = trip.distance;
+  let speed = 0;
+  if (!finished) {
+    if (t < trip.accelTime) {
+      speed = trip.startSpeed + ACCELERATION * t;
+      travelled = (trip.startSpeed + speed) * t / 2;
+    } else if (t < trip.brakeStart) {
+      speed = trip.peakSpeed;
+      travelled = trip.accelDistance + trip.peakSpeed * (t - trip.accelTime);
+    } else {
+      const timeLeft = trip.endTime - t;
+      speed = trip.brakeRate * timeLeft;
+      travelled = trip.distance - speed * timeLeft / 2;
+    }
   }
+
+  // เช็กจุดชนก่อนสาขาถึงจุดหมาย เฟรมยาวที่ข้ามเวลาจบเที่ยวต้องหยุดที่ผิว ไม่ใช่ที่จุดหมายหลังผนัง
+  if (trip.hitDistance < trip.distance && travelled >= trip.hitDistance) {
+    player.x = trip.startX + trip.unitX * trip.hitDistance;
+    player.y = trip.startY + trip.unitY * trip.hitDistance;
+    stopMovement();
+    return;
+  }
+  if (finished) {
+    player.x = destination.x;
+    player.y = destination.y;
+    stopMovement();
+    return;
+  }
+  player.currentSpeed = speed;
   player.x = trip.startX + trip.unitX * travelled;
   player.y = trip.startY + trip.unitY * travelled;
 }

@@ -142,16 +142,30 @@ test('AT-61','Render layering and single loop',()=>{
   assert.equal(sim.pendingFrames(),1);
   return 'Floor, world edge, obstacles, marker and warrior ordered; one RAF pending';
 });
-test('AT-62','Normal pointer clicks reach pillar centers and cross walls',()=>{
-  const {sim,travel}=scene();
-  travel(440,940); // Center of pillar-sw.
-  assert.deepEqual([sim.state().player.x,sim.state().player.y],[440,940]);
-  travel(740,750);
-  travel(740,200); // Straight through the west wall.
-  assert.deepEqual([sim.state().player.x,sim.state().player.y],[740,200]);
+test('AT-62','Pointer clicks inside a pillar are ignored; a click past a wall stops at its surface',()=>{
+  // Step 4.2 reverses the Step 4.1 visual-only result (GDD section 23.4).
+  const {sim,tick,travel}=scene();
+  const worldClick=(x,y)=>{const c=state(sim).camera; sim.click(x-c.x,y-c.y);};
+  travel(600,940);
+  const before=state(sim);
+  worldClick(440,940); // Center of pillar-sw while standing still.
+  assert.deepEqual(state(sim),before);
+  assert.deepEqual([sim.state().player.x,sim.state().player.y],[before.player.x,before.player.y]);
+  tick();
+  assert(!sim.calls.some(c=>c.method==='arc' && c.args[2]===8));
+  worldClick(600,1100); tick(); tick();
+  const moving=state(sim);
+  worldClick(440,940); // Same pillar center while walking.
+  assert.deepEqual(state(sim),moving);
+  for(let i=0;i<70 && sim.state().destination;i++) tick();
+  assert.deepEqual([sim.state().player.x,sim.state().player.y],[600,1100]);
+  travel(600,800); travel(600,450);
+  worldClick(900,450); // Open floor on the far side of corridor-left.
+  for(let i=0;i<70 && sim.state().destination;i++) tick();
+  assert.deepEqual([sim.state().player.x,sim.state().player.y],[686,450]);
   assert.equal(sim.state().destination,null);
   assert(!sim.calls.some(c=>c.method==='arc' && c.args[2]===8));
-  return 'Reached pillar center and crossed west wall via real pointer handler; marker cleared';
+  return 'Pillar-center clicks ignored at rest and while walking; far-side click stopped at corridor-left surface (686,450); marker cleared';
 });
 test('AT-63','Retarget and resize at equal times across FPS',()=>{
   function run(fps) {

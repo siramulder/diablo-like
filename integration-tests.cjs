@@ -177,7 +177,8 @@ test('AT-52', 'Equal-time input, turning, camera and marker at four frame rates'
 
 test('AT-53', 'Walk into and away from all four illuminated corners', () => {
   const {sim,travel,tick} = session();
-  for (const x of [14,1986]) for (const y of [14,1986]) {
+  // Step 4.2: visit corners along the world edge so no leg crosses the lower walls (GDD 23.4).
+  for (const [x,y] of [[14,14],[14,1986],[1986,1986],[1986,14]]) {
     travel(x,y);
     const cx = x === 14 ? 0 : 1040, cy = y === 14 ? 0 : 1460;
     assert.deepEqual(trims(sim,'#ffdc72').map(c=>c.args),[
