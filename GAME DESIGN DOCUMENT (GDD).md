@@ -3,8 +3,8 @@
 ## Project: เพชรพระอุเเมว
 
 **Version:** MVP 1.0\
-**Document Version:** 1.24\
-**Status:** MVP 1.0 Step 4.1 Accepted / Closed; Step 4.2 implemented, automated browser checks passed, human visual check (BT-66) pending\
+**Document Version:** 1.25\
+**Status:** MVP 1.0 Step 4.1 Accepted / Closed; Step 4.2 implemented and committed (957a214), automated browser checks passed, human visual check (BT-66) pending\
 **Platform:** PC / Web Browser\
 **Genre:** 2D Top-Down Action RPG\
 **Inspiration:** Diablo Series
@@ -1677,4 +1677,18 @@ AT-36 ผ่านได้แม้ยังไม่เปลี่ยนจ�
 
 ผลอัตโนมัติไม่พบจุดที่ต่างจากข้อกำหนดในหัวข้อ 23.6 ไม่มีข้อ Fail หรือ Blocked รายการ BT-66 เรื่องความรู้สึกในการเล่นยังรอผู้ใช้ดู และยังไม่ commit
 
-**End of Document — MVP 1.0 GDD (Document Version 1.24)**
+## 23.10 บันทึก Git — 2026-11-29
+
+ผู้ใช้สั่ง commit งานใน working tree เมื่อ 2026-11-29 commit อยู่บน master ตามแนวทางเดิมของโปรเจกต์ และยังไม่ push (master นำ origin/master อยู่ 1 commit)
+
+| Commit | วันที่ | ข้อความ |
+| --- | --- | --- |
+| 957a214 | 2026-11-29 23:17 (+07:00) | Add Step 4.2 obstacle collision with Node and Playwright browser tests |
+
+ขอบเขต commit มี 12 ไฟล์ ได้แก่ game.js, collision-tests.cjs (ใหม่), step1-tests.cjs, step3-tests.cjs, camera-tests.cjs, integration-tests.cjs, obstacle-tests.cjs, browser-tests/bt-tests.cjs, browser-tests/package.json, browser-tests/package-lock.json, .gitignore และ GDD ฉบับ 1.24 ส่วน browser-tests/node_modules/ และ browser-tests/output/ (ภาพหน้าจอ 45 ภาพ, results.json, results.md และ run.log) ไม่อยู่ใน Git ตาม .gitignore
+
+ข้อความ "ยังไม่ commit" ในหัวข้อ 23.8 และ 23.9 เป็นสถานะ ณ เวลาที่บันทึกหัวข้อนั้น ให้ใช้หัวข้อนี้เป็นสถานะ Git ล่าสุด ผลทดสอบยังเป็นตามหัวข้อ 23.8 (Node.js 88 Pass, 0 Fail, 7 Not Run) และหัวข้อ 23.9 (Playwright 72 Pass, 0 Fail, 0 Blocked, ต้องให้คนดู 1) การอัปเดตเอกสารครั้งนี้ไม่ได้รันทดสอบใหม่
+
+งานที่ยังค้างคือรายการ BT-66 เรื่องอาการสั่น เอฟเฟกต์ตอนชน และกล้องกระตุก ซึ่งรอผู้ใช้ดูก่อนปิด Step 4.2 การแก้ GDD ฉบับ 1.25 นี้ยังไม่ได้ commit
+
+**End of Document — MVP 1.0 GDD (Document Version 1.25)**
